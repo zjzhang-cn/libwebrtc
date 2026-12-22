@@ -57,7 +57,12 @@ RTCDesktopMediaListImpl::RTCDesktopMediaListImpl(DesktopType type,
   });
 }
 
-RTCDesktopMediaListImpl::~RTCDesktopMediaListImpl() { thread_->Stop(); }
+RTCDesktopMediaListImpl::~RTCDesktopMediaListImpl() {
+  // ScreenCapturerMac checks that it is destroyed on the thread that created
+  // it. Reset the capturer there before stopping that thread.
+  thread_->BlockingCall([this] { capturer_.reset(); });
+  thread_->Stop();
+}
 
 int32_t RTCDesktopMediaListImpl::UpdateSourceList(bool force_reload,
                                                   bool get_thumbnail) {

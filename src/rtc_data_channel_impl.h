@@ -1,6 +1,8 @@
 #ifndef LIB_WEBRTC_RTC_DATA_CHANNEL_IMPL_HXX
 #define LIB_WEBRTC_RTC_DATA_CHANNEL_IMPL_HXX
 
+#include <atomic>
+
 #include "api/data_channel_interface.h"
 #include "rtc_base/synchronization/mutex.h"
 #include "rtc_data_channel.h"
@@ -48,7 +50,7 @@ class RTCDataChannelImpl : public RTCDataChannel,
   webrtc::scoped_refptr<webrtc::DataChannelInterface> rtc_data_channel_;
   RTCDataChannelObserver* observer_ = nullptr;
   std::unique_ptr<webrtc::Mutex> crit_sect_;
-  RTCDataChannelState state_;
+  std::atomic<RTCDataChannelState> state_{RTCDataChannelConnecting};
   string label_;
 };
 

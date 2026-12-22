@@ -43,27 +43,29 @@ uint64_t RTCDataChannelImpl::buffered_amount() const { return rtc_data_channel_-
 
 void RTCDataChannelImpl::OnStateChange() {
   webrtc::DataChannelInterface::DataState state = rtc_data_channel_->state();
+  RTCDataChannelState mapped = state_.load();
   switch (state) {
     case webrtc::DataChannelInterface::kConnecting:
-      state_ = RTCDataChannelConnecting;
+      mapped = RTCDataChannelConnecting;
       break;
     case webrtc::DataChannelInterface::kOpen:
-      state_ = RTCDataChannelOpen;
+      mapped = RTCDataChannelOpen;
       break;
     case webrtc::DataChannelInterface::kClosing:
-      state_ = RTCDataChannelClosing;
+      mapped = RTCDataChannelClosing;
       break;
     case webrtc::DataChannelInterface::kClosed:
-      state_ = RTCDataChannelClosed;
+      mapped = RTCDataChannelClosed;
       break;
     default:
       break;
   }
+  state_.store(mapped);
   webrtc::MutexLock(crit_sect_.get());
-  if (observer_) observer_->OnStateChange(state_);
+  if (observer_) observer_->OnStateChange(mapped);
 }
 
-RTCDataChannelState RTCDataChannelImpl::state() { return state_; }
+RTCDataChannelState RTCDataChannelImpl::state() { return state_.load(); }
 
 void RTCDataChannelImpl::OnMessage(const webrtc::DataBuffer& buffer) {
   if (observer_)

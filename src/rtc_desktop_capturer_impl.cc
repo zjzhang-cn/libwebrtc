@@ -219,19 +219,16 @@ RTCDesktopCapturerImpl::RTCDesktopCapturerImpl(
 }
 
 RTCDesktopCapturerImpl::~RTCDesktopCapturerImpl() {
+  // The capturer, its WinRT/COM objects, and the macOS ScreenCapturerMac
+  // thread checker all require teardown on the thread that created them.
+  thread_->BlockingCall([this] {
+    capture_state_ = CS_STOPPED;
+    capturer_.reset();
 #ifdef WEBRTC_WIN
-  if (com_initializer_) {
-    // Release the capturer's WinRT objects, then COM, on the thread that
-    // created them.
-    thread_->BlockingCall([this] {
-      capture_state_ = CS_STOPPED;
-      capturer_.reset();
-      com_initializer_.reset();
-    });
-  }
+    com_initializer_.reset();
 #endif
+  });
   thread_->Stop();
-  capturer_.reset();
 }
 
 RTCDesktopCapturerImpl::CaptureState RTCDesktopCapturerImpl::Start(
