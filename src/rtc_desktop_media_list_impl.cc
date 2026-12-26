@@ -198,34 +198,29 @@ void MediaSourceImpl::SaveCaptureResult(
     return;
   }
 
-  int width = frame->size().width();
-  int height = frame->size().height();
-#ifdef WEBRTC_WIN
-  webrtc::DesktopRect rect_ = webrtc::DesktopRect::MakeWH(width, height);
-
-  if (type_ != kScreen) {
-    webrtc::GetWindowRect(reinterpret_cast<HWND>(source_id()), &rect_);
+  const int width = frame->size().width();
+  const int height = frame->size().height();
+  if (!frame->data() || width <= 0 || height <= 0) {
+    return;
   }
-
+#ifdef WEBRTC_WIN
   __try
 #endif
   {
 
-    if (!i420_buffer_ || !i420_buffer_.get() ||
-        i420_buffer_->width() * i420_buffer_->height() != width * height) {
+    if (!i420_buffer_ || i420_buffer_->width() != width ||
+        i420_buffer_->height() != height) {
       i420_buffer_ = webrtc::I420Buffer::Create(width, height);
     }
 
-    libyuv::ConvertToI420(frame->data(), 0, i420_buffer_->MutableDataY(),
-                          i420_buffer_->StrideY(), i420_buffer_->MutableDataU(),
-                          i420_buffer_->StrideU(), i420_buffer_->MutableDataV(),
-                          i420_buffer_->StrideV(), 0, 0,
-#ifdef WEBRTC_WIN
-                          rect_.width(), rect_.height(),
-#else
-                          width, height,
-#endif
-                          width, height, libyuv::kRotate0, libyuv::FOURCC_ARGB);
+    // Honor the frame's row stride: macOS CGImage frames are padded per row.
+    libyuv::ARGBToI420(frame->data(), frame->stride(),
+                       i420_buffer_->MutableDataY(),
+                       i420_buffer_->StrideY(),
+                       i420_buffer_->MutableDataU(),
+                       i420_buffer_->StrideU(),
+                       i420_buffer_->MutableDataV(),
+                       i420_buffer_->StrideV(), width, height);
 
     webrtc::VideoFrame input_frame(i420_buffer_, 0, 0,
                                    webrtc::kVideoRotation_0);

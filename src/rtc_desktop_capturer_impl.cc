@@ -353,35 +353,40 @@ void RTCDesktopCapturerImpl::OnCaptureResult(
     return;
   }
 
-  int width = frame->size().width();
-  int height = frame->size().height();
-#ifdef WEBRTC_WIN
-  webrtc::DesktopRect rect_ = webrtc::DesktopRect::MakeWH(width, height);
-
-  if (type_ != kScreen) {
-    webrtc::GetWindowRect(reinterpret_cast<HWND>(source_id_), &rect_);
+  const int frame_width = frame->size().width();
+  const int frame_height = frame->size().height();
+  if (!frame->data() || frame_width <= 0 || frame_height <= 0) {
+    return;
   }
-
+#ifdef WEBRTC_WIN
   __try
 #endif
   {
-    width = w_ > 0 ? w_ : width;
-    height = h_ > 0 ? h_ : height;
-    if (!i420_buffer_ || !i420_buffer_.get() ||
-        i420_buffer_->width() * i420_buffer_->height() != width * height) {
+    // macOS CGWindow/CGImage frames (and some other backends) have rows
+    // padded to a larger byte stride than width * 4. Always convert with the
+    // frame's own stride; assuming a packed stride shears/garbles the image
+    // whenever the stride has padding.
+    const int x = std::min<int>(x_, frame_width);
+    const int y = std::min<int>(y_, frame_height);
+    const int width =
+        w_ > 0 ? std::min<int>(w_, frame_width - x) : frame_width - x;
+    const int height =
+        h_ > 0 ? std::min<int>(h_, frame_height - y) : frame_height - y;
+    if (width <= 0 || height <= 0) {
+      return;
+    }
+    if (!i420_buffer_ || i420_buffer_->width() != width ||
+        i420_buffer_->height() != height) {
       i420_buffer_ = webrtc::I420Buffer::Create(width, height);
     }
 
-    libyuv::ConvertToI420(frame->data(), 0, i420_buffer_->MutableDataY(),
-                          i420_buffer_->StrideY(), i420_buffer_->MutableDataU(),
-                          i420_buffer_->StrideU(), i420_buffer_->MutableDataV(),
-                          i420_buffer_->StrideV(), x_, y_,
-#ifdef WEBRTC_WIN
-                          rect_.width(), rect_.height(),
-#else
-                          width, height,
-#endif
-                          width, height, libyuv::kRotate0, libyuv::FOURCC_ARGB);
+    const uint8_t* src =
+        frame->data() + static_cast<size_t>(y) * frame->stride() +
+        static_cast<size_t>(x) * webrtc::DesktopFrame::kBytesPerPixel;
+    libyuv::ARGBToI420(src, frame->stride(), i420_buffer_->MutableDataY(),
+                       i420_buffer_->StrideY(), i420_buffer_->MutableDataU(),
+                       i420_buffer_->StrideU(), i420_buffer_->MutableDataV(),
+                       i420_buffer_->StrideV(), width, height);
 
     OnFrame(webrtc::VideoFrame(i420_buffer_, 0, webrtc::TimeMillis(),
                                webrtc::kVideoRotation_0));
